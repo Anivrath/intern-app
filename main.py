@@ -7,7 +7,7 @@ from pydantic import BaseModel
 
 app = FastAPI(title="intern-app")
 
-APP_VERSION = "2.0.0"
+APP_VERSION = "2.0.1"
 
 # Load the trained model once, when the app starts (not on every request).
 model = joblib.load("model.joblib")
