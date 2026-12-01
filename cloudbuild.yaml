@@ -1,5 +1,4 @@
 steps:
-  # Step 1: build the image
   - name: 'gcr.io/cloud-builders/docker'
     args:
       - build
@@ -8,12 +7,10 @@ steps:
       - -t
       - asia-south1-docker.pkg.dev/$PROJECT_ID/intern-repo/intern-app:latest
       - .
-  # Step 2: push it now, because Cloud Run can only run an image that is already in the registry
   - name: 'gcr.io/cloud-builders/docker'
     args:
       - push
       - asia-south1-docker.pkg.dev/$PROJECT_ID/intern-repo/intern-app:$SHORT_SHA
-  # Step 3: deploy that exact image to Cloud Run
   - name: 'gcr.io/google.com/cloudsdktool/cloud-sdk'
     entrypoint: gcloud
     args:
@@ -22,6 +19,16 @@ steps:
       - intern-app
       - --image=asia-south1-docker.pkg.dev/$PROJECT_ID/intern-repo/intern-app:$SHORT_SHA
       - --region=asia-south1
+  - name: 'gcr.io/google.com/cloudsdktool/cloud-sdk'
+    entrypoint: gcloud
+    args:
+      - compute
+      - ssh
+      - intern-vm-iap
+      - --zone=asia-south1-c
+      - --tunnel-through-iap
+      - --quiet
+      - '--command=sudo env HOME=/tmp docker-credential-gcr configure-docker --registries=asia-south1-docker.pkg.dev && sudo docker --config /tmp/.docker pull asia-south1-docker.pkg.dev/$PROJECT_ID/intern-repo/intern-app:$SHORT_SHA && (sudo docker rm -f intern-app || true) && sudo docker run -d --name intern-app --restart=always -p 8080:8080 asia-south1-docker.pkg.dev/$PROJECT_ID/intern-repo/intern-app:$SHORT_SHA && sleep 5 && curl -s localhost:8080/version'
 images:
   - asia-south1-docker.pkg.dev/$PROJECT_ID/intern-repo/intern-app:$SHORT_SHA
   - asia-south1-docker.pkg.dev/$PROJECT_ID/intern-repo/intern-app:latest
