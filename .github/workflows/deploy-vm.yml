@@ -1,0 +1,44 @@
+name: Deploy to VM over IAP SSH
+on:
+  workflow_dispatch:
+    inputs:
+      simulate_failure:
+        description: Make the health check fail on purpose to test rollback
+        type: boolean
+        default: false
+concurrency:
+  group: vm-deploy
+  cancel-in-progress: false
+permissions:
+  contents: read
+  id-token: write
+env:
+  PROJECT: intern-devops-project-515206
+  VM: intern-vm-iap
+  ZONE: asia-south1-c
+  IMAGE: asia-south1-docker.pkg.dev/intern-devops-project-515206/intern-repo/intern-app-gha
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Authenticate to Google Cloud (keyless)
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: projects/677532783109/locations/global/workloadIdentityPools/intern-github-pool/providers/intern-github-provider
+          service_account: intern-gh-deployer@intern-devops-project-515206.iam.gserviceaccount.com
+      - uses: google-github-actions/setup-gcloud@v2
+      - name: Build and push image
+        run: |
+          gcloud auth configure-docker asia-south1-docker.pkg.dev --quiet
+          docker build -t $IMAGE:${{ github.sha }} .
+          docker push $IMAGE:${{ github.sha }}
+      - name: Deploy over IAP SSH with health check and rollback
+        env:
+          HEALTH_PATH: ${{ inputs.simulate_failure && '/nope-this-path-does-not-exist' || '/health' }}
+        run: |
+          gcloud compute ssh $VM --project $PROJECT --zone $ZONE --tunnel-through-iap --quiet --strict-host-key-checking=no --command="bash -s -- $IMAGE:${{ github.sha }} $HEALTH_PATH" < scripts/deploy-vm.sh
+      - name: Show what the VM is serving now
+        if: always()
+        run: |
+          gcloud compute ssh $VM --project $PROJECT --zone $ZONE --tunnel-through-iap --quiet --strict-host-key-checking=no --command="curl -s localhost:8080/version; echo; sudo docker ps --format '{{.Names}} {{.Image}} {{.Status}}'"
