@@ -35,5 +35,5 @@ def config():
 
 @app.post("/predict")
 def predict(req: PredictRequest):
-    prediction = float(model.predict([[req.value]])[0]) + 100
+    prediction = float(model.predict([[req.value]])[0])
     return {"input": req.value, "prediction": prediction}
