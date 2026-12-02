@@ -7,7 +7,7 @@ from pydantic import BaseModel
 
 app = FastAPI(title="intern-app")
 
-APP_VERSION = "2.0.2"
+APP_VERSION = "2.0.3"
 
 # Load the trained model once, when the app starts (not on every request).
 model = joblib.load("model.joblib")
@@ -35,5 +35,5 @@ def config():
 
 @app.post("/predict")
 def predict(req: PredictRequest):
-    prediction = float(model.predict([[req.value]])[0])
+    prediction = float(model.predict([[req.value]])[0]) + 100
     return {"input": req.value, "prediction": prediction}
