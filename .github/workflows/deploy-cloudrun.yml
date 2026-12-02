@@ -1,0 +1,37 @@
+name: Deploy to Cloud Run (keyless)
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  id-token: write
+env:
+  REGION: asia-south1
+  SERVICE: intern-app-gha
+  IMAGE: asia-south1-docker.pkg.dev/intern-devops-project-515206/intern-repo/intern-app-gha
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Authenticate to Google Cloud (keyless)
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: projects/677532783109/locations/global/workloadIdentityPools/intern-github-pool/providers/intern-github-provider
+          service_account: intern-gh-deployer@intern-devops-project-515206.iam.gserviceaccount.com
+      - uses: google-github-actions/setup-gcloud@v2
+      - name: Let Docker push to Artifact Registry
+        run: gcloud auth configure-docker asia-south1-docker.pkg.dev --quiet
+      - name: Build and push image
+        run: |
+          docker build -t $IMAGE:${{ github.sha }} .
+          docker push $IMAGE:${{ github.sha }}
+      - name: Deploy to Cloud Run
+        run: |
+          gcloud run deploy $SERVICE --project intern-devops-project-515206 --image $IMAGE:${{ github.sha }} --region $REGION --allow-unauthenticated --labels owner=intern
+      - name: Check the deployed service
+        run: |
+          URL=$(gcloud run services describe $SERVICE --project intern-devops-project-515206 --region $REGION --format='value(status.url)')
+          echo "URL: $URL"
+          curl -fs "$URL/version"
